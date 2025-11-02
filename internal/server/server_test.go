@@ -5,7 +5,7 @@ package server
  * Tests for server.go
  * By J. Stuart McMurray
  * Created 20251030
- * Last Modified 20251101
+ * Last Modified 20251102
  */
 
 import (
@@ -251,7 +251,8 @@ func TestServe_Output(t *testing.T) {
 					`"host":"test_host",`+
 					`"request_uri":"/kittens/`+id+`",`+
 					`"user_agent":"Go-http-client/1.1"},`+
-					`"id":"`+id+`","size":0}`,
+					`"id":"`+id+`","size":0,`+
+					`"duration":"test_duration"}`,
 			)
 		})
 
@@ -321,7 +322,8 @@ func TestServe_Output(t *testing.T) {
 					`"request_uri":"/kittens/` + id + `",` +
 					`"user_agent":"Go-http-client/1.1"},` +
 					`"id":"` + id + `",` +
-					`"size":` + strconv.Itoa(len(o)) + `}`
+					`"size":` + strconv.Itoa(len(o)) + `,` +
+					`"duration":"test_duration"}`
 			}
 			cl.ExpectEmpty(t, wantLogs...)
 		})
@@ -446,7 +448,8 @@ func TestServe_Tasking(t *testing.T) {
 			`"host":"test_host",`+
 			`"request_uri":"/kittens/`+id+`",`+
 			`"user_agent":"Go-http-client/1.1"},`+
-			`"id":"`+id+`","size":`+strconv.Itoa(len(task))+`}`,
+			`"id":"`+id+`","size":`+strconv.Itoa(len(task))+`,`+
+			`"duration":"test_duration"}`,
 	)
 }
 

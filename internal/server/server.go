@@ -6,7 +6,7 @@ package server
  * Core server code
  * By J. Stuart McMurray
  * Created 20251030
- * Last Modified 20251101
+ * Last Modified 20251102
  */
 
 import (
@@ -123,6 +123,7 @@ type handler struct {
 // tasking file with the same name as the last path element of the request plus
 // _task, if it exists.
 func (h handler) handleTasking(w http.ResponseWriter, r *http.Request) {
+	sw := stopwatchStart()
 	id, sl := h.getIDAndLogger(r)
 	if "" == id { /* Don't tell it's not ok. */
 		w.WriteHeader(http.StatusNotFound)
@@ -155,7 +156,10 @@ func (h handler) handleTasking(w http.ResponseWriter, r *http.Request) {
 
 	/* Send it. */
 	n, err := io.Copy(w, f)
-	sl = sl.With("size", n)
+	sl = sl.With(
+		"size", n,
+		"duration", sw(),
+	)
 	lf := sl.Info
 	if nil != err {
 		sl = sl.With("error", err)
@@ -169,6 +173,7 @@ func (h handler) handleTasking(w http.ResponseWriter, r *http.Request) {
 // handleOutput appends the contents of the request body to the file with the
 // same name as the last path element of the request.
 func (h handler) handleOutput(w http.ResponseWriter, r *http.Request) {
+	sw := stopwatchStart()
 	id, sl := h.getIDAndLogger(r)
 	if "" == id { /* Don't tell it's not ok. */
 		w.WriteHeader(http.StatusNotFound)
@@ -193,7 +198,10 @@ func (h handler) handleOutput(w http.ResponseWriter, r *http.Request) {
 
 	/* Save the body. */
 	n, err := io.Copy(f, r.Body)
-	sl = sl.With("size", n)
+	sl = sl.With(
+		"size", n,
+		"duration", sw(),
+	)
 
 	/* Log what we did. */
 	lf := sl.Info
@@ -275,4 +283,16 @@ func (h handler) getIDAndLogger(r *http.Request) (string, *slog.Logger) {
 	}
 
 	return id, sl
+}
+
+// stopwatchStart returns a function which returns the duration time since it
+// was created as a string, rounded to milliseconds.
+func stopwatchStart() func() string {
+	start := time.Now()
+	return func() string {
+		if testing.Testing() {
+			return "test_duration"
+		}
+		return time.Since(start).Round(time.Millisecond).String()
+	}
 }
