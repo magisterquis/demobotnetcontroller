@@ -4,39 +4,14 @@
 # Make sure the New ID log logs
 # By J. Stuart McMurray
 # Created 20251031
-# Last Modified 20251101
+# Last Modified 20260906
 
-set -euo pipefail
+. t/t.subr
 
-. t/shmore.subr
-
-tap_plan 14
-
-TMPD=$(mktemp -d)
-ID=I-$RANDOM
-OUTF=$TMPD/${ID}
-TASKF=$TMPD/${ID}_task
-PREFIX=$RANDOM
-trap 'rm -rf "$TMPD"; tap_done_testing' EXIT
+tap_plan 17
 
 # Start the server going.
-go run . \
-        -debug \
-        -dir "$TMPD" \
-        -listen 127.0.0.1:0 \
-        -prefix "$PREFIX" |&
-read -pr
-tap_ok "$?" "Read first log line" "$0" $LINENO
-tap_like \
-        "$REPLY" 'Server starting' \
-        "First line indicates server is starting" \
-        "$0" $LINENO
-SPID=$(  print -r "$REPLY" | jq --raw-output '.PID')
-ADDR=$(  print -r "$REPLY" | jq --raw-output '.address')
-FP=$(    print -r "$REPLY" | jq --raw-output '.fingerprint')
-tap_like "$SPID"   '^\d+$'                "PID is numeric"       "$0" $LINENO
-tap_like "$ADDR"   '^127.0.0.1:\d+$'      "Address looks ok"     "$0" $LINENO
-tap_like "$FP"     '^[A-Za-z0-9+/]{43}=$' "Fingerprint looks ok" "$0" $LINENO
+start_server
 
 # request makes a request to the server with curl stores the response in
 # RESPONSE and the next log line in LOG.
@@ -79,7 +54,6 @@ GOT=$(print -r "$LOG" | jq --raw-output '.msg')
 WANT="Tasking"
 tap_is "$GOT"      "$WANT" "Got tasking log line" "$0" $LINENO
 tap_is "$RESPONSE" "$TASK" "Got correct tasking"  "$0" $LINENO
-
 
 # Stop the server.
 kill "$SPID"
