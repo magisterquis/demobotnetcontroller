@@ -1,0 +1,124 @@
+#!/bin/ksh
+#
+# new_id.t
+# Make sure the New ID log logs
+# By J. Stuart McMurray
+# Created 20251031
+# Last Modified 20260906
+
+set -euo pipefail
+
+. t/shmore.subr
+
+# start_server starts the server running in a temporary directory, sets the
+# EXIT trap handler to cleanup_server, and parses the first log line which it
+# uses to set the following variables:
+#
+# ADDR   - Server address
+# FP     - TLS Fingerprint
+# ID     - Implant ID
+# OUTF   - Output filename
+# PREFIX - URL prefix
+# SPID   - Server PID
+# TASKF  - Tasking filename
+# TASKTF - Temporary tasking filename, for mv
+# TDIR   - Temporary
+#
+# Don't forget to call cleanup_server amd tap_done_testing if you set the EXIT
+# trap handler.
+# start_server emits 8 TAP lines, of which N are from cleanup_handler.
+#
+# Arguments:
+# $@ - Arguments to pass to demobotnetcontroller
+start_server() {
+        local _log _got
+
+        TDIR=$(mktemp -d)
+        ID=I-$RANDOM
+        OUTF=$TDIR/${ID}
+        TASKTF=$TDIR/${ID}_tmp
+        TASKF=$TDIR/${ID}_task
+        PREFIX=P-$RANDOM
+        trap 'cleanup_server; tap_done_testing' EXIT
+
+        # Start the server going.
+        go run . \
+                -debug \
+                -dir "$TDIR" \
+                -listen 127.0.0.1:0 \
+                -prefix "$PREFIX" \
+                "$@" |&
+        read -pr _log
+        tap_ok "$?" "Read first log line" "$0" $LINENO
+        _got=$(log_extract "$_log" '.msg')
+        tap_is \
+                "$_got" 'Server starting' \
+                "Got Server starting log line" \
+                "$0" $LINENO
+        SPID=$(log_extract "$_log" '.PID')
+        tap_like \
+                "$SPID" '^\d+$' \
+                "PID is numeric" \
+                "$0" $LINENO
+        ADDR=$(log_extract "$_log" '.address')
+        tap_like \
+                "$ADDR" '^127.0.0.1:\d+$' \
+                "Address looks ok" \
+                "$0" $LINENO
+        FP=$(log_extract "$_log" '.fingerprint')
+        tap_like \
+                "$FP" '^[A-Za-z0-9+/]{43}=$' \
+                "Fingerprint looks ok" \
+                "$0" $LINENO
+        _got=$(log_extract "$_log" '.directory')
+        tap_is \
+                "$_got" "$TDIR" \
+                "Directory is correct" \
+                "$0" $LINENO
+}
+
+# cleanup_server kills the server ($SPID) and removes the temporary directory.
+# It emits 2 TAP lines.
+cleanup_server() {
+        local _got _log _want
+        # Kill the server.
+        if [[ -n "$SPID" ]] && ps -p "$SPID" >/dev/null; then
+                # Send SIGTERM.
+                kill "$SPID"
+                # Did we get the right signal?
+                while read -pr _log; do
+                        if [[ "Got signal" != "$(print -r "$_log" |
+                                jq --raw-output '.msg')" ]]; then
+                                continue
+                        fi
+                        _got=$(print -r "$_log" | jq --raw-output '.signal')
+                        break
+                done
+                _want="15"
+                tap_is "$_got" "$_want" "Signal catch logged" "$0" $LINENO
+                # Wait for it (or at least its parent) to die.
+                wait
+                tap_pass "Child processes exited"
+        else
+                # Never started.  Skip looks funny here.
+                tap_pass "Server not (no longer?) runnnig"
+                tap_pass "Server not (no longer?) runnnig"
+        fi
+
+        # Clean up temporary directory.
+        if [[ -n "$TDIR" ]]; then
+                rm -rf "$TDIR"
+        fi
+}
+
+# log_extract extracts the field $2 from the log line $1 with jq.
+#
+# Arguments:
+# $1 - Log line
+# $2 - Field (really a jq filter)
+function log_extract {
+        local _log=$1 _filter=$2
+        print -r  "$_log" | jq --raw-output "$_filter"
+}
+
+# vim: ft=sh
